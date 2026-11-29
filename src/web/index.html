@@ -236,7 +236,18 @@ $('#tGo').onclick = (e) => busy(e.target, async () => {
   if (photo && !$('#tText').value.trim()) body.imageBase64 = await b64(photo); else body.text = $('#tText').value;
   $('#tOut').innerHTML = '<div class="note">Tracing</div>';
   const r = await call('POST', '/trace', body);
-  if (!r.ok) { $('#tOut').innerHTML = fail(r); return; }
+  if (!r.ok) {
+    const traceError = `${r.data.error || ''} ${r.data.detail || ''}`.toLowerCase();
+    const textractBlocked = Boolean(body.imageBase64) &&
+      /(textract|explicit deny|not authorized|accessdenied|service control policy)/i.test(traceError);
+
+    if (textractBlocked) {
+      $('#tOut').innerHTML = `<div class="err"><strong>Photo tracing is currently unavailable.</strong><br><br>AWS Organizations has restricted access to<br>Amazon Textract for this account.<br><br>You can still trace leaked papers using<br>pasted text.</div>`;
+    } else {
+      $('#tOut').innerHTML = fail(r);
+    }
+    return;
+  }
   const d = r.data, v = d.verdict;
   $('#tOut').innerHTML = `<p class="big">${v.centreId ? 'Most likely source: <code>' + esc(v.centreId) + '</code>' : 'Inconclusive'} <span class="badge ${v.confidence}">${esc(v.confidence)} confidence</span></p>
     <div class="note">Read from ${d.source === 'photo' ? 'a photo (Amazon Textract)' : 'the pasted text'}</div>
