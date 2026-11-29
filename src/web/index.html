@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ghostprint: exam paper leak tracing</title>
+<style>
+:root{--bg:#07070a;--panel:rgba(255,255,255,.04);--line:rgba(255,255,255,.09);--text:#ececf1;--muted:#8d8d9c;--gold:#d9b068;--gold2:#f2d9a0;--ok:#5ec27a;--warn:#e0b050;--bad:#e06666}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:radial-gradient(1200px 600px at 70% -10%,#1d1630 0,transparent 60%),radial-gradient(900px 500px at -10% 30%,#2a2110 0,transparent 55%),var(--bg);color:var(--text);font:15px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
+body:before{content:"";position:fixed;inset:0;background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:56px 56px;opacity:.25;mask-image:radial-gradient(circle at 50% 0,#000,transparent 70%);pointer-events:none}
+.wrap{max-width:1000px;margin:0 auto;padding:0 22px;position:relative}
+.top{display:flex;justify-content:space-between;align-items:center;padding:18px 0}
+.brand{letter-spacing:.3em;text-transform:uppercase;color:var(--gold);font-size:13px}
+details.adm{font-size:12px;color:var(--muted)}details.adm summary{cursor:pointer;list-style:none}
+details.adm div{position:absolute;right:22px;background:#101014;border:1px solid var(--line);padding:12px;border-radius:8px;display:grid;gap:8px;width:280px;z-index:5}
+.hero{display:grid;grid-template-columns:1.2fr .8fr;gap:30px;align-items:center;padding:34px 0 26px}
+@media(max-width:760px){.hero{grid-template-columns:1fr}.mark{order:-1;max-width:220px;margin:0 auto}}
+h1{font:400 clamp(34px,5.4vw,58px)/1.05 "Iowan Old Style",Georgia,serif;margin:0 0 16px;letter-spacing:-.01em}
+h1 em{color:var(--gold2);font-style:italic}
+.lead{color:#b8b8c6;font-size:17px;max-width:520px;margin:0 0 24px}
+.cta{display:flex;gap:12px;flex-wrap:wrap}
+.btn{background:linear-gradient(180deg,var(--gold2),var(--gold));color:#17120a;border:0;border-radius:99px;padding:13px 26px;font:600 15px system-ui;cursor:pointer;box-shadow:0 8px 30px rgba(217,176,104,.25);transition:transform .15s}
+.btn:hover{transform:translateY(-1px)}.btn:disabled{opacity:.5;cursor:wait}
+.btn.ghost{background:none;color:var(--text);border:1px solid var(--line);box-shadow:none}
+.mark svg{width:100%;height:auto;filter:drop-shadow(0 0 30px rgba(217,176,104,.25))}
+.mark path{fill:none;stroke:var(--gold);stroke-width:2.2;stroke-linecap:round;stroke-dasharray:260;animation:draw 5s ease-in-out infinite alternate}
+.mark path:nth-child(2n){stroke:var(--gold2);animation-delay:.4s}.mark path:nth-child(3n){animation-delay:.9s;opacity:.7}
+@keyframes draw{from{stroke-dashoffset:260;opacity:.3}to{stroke-dashoffset:0;opacity:1}}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:8px 0 30px}
+@media(max-width:760px){.steps{grid-template-columns:1fr 1fr}}
+.step{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;backdrop-filter:blur(6px)}
+.step b{display:block;color:var(--gold);font-size:12px;letter-spacing:.15em;text-transform:uppercase;margin-bottom:6px}
+.step span{color:#b4b4c2;font-size:13px}
+nav.tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);overflow-x:auto}
+nav.tabs button{background:none;border:0;color:var(--muted);padding:13px 16px;cursor:pointer;border-bottom:2px solid transparent;font:inherit;white-space:nowrap}
+nav.tabs button.on{color:var(--gold2);border-color:var(--gold)}
+section.pane{display:none;animation:fade .35s}section.pane.on{display:block}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px;margin:18px 0;backdrop-filter:blur(8px)}
+h2{margin:0 0 4px;font:400 22px Georgia,serif}p.sub{margin:0 0 14px;color:var(--muted)}
+label{display:block;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:14px 0 5px}
+input,textarea{width:100%;background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:8px;color:var(--text);padding:10px 12px;font:inherit}
+input:focus,textarea:focus{outline:1px solid var(--gold);border-color:var(--gold)}
+textarea{min-height:160px;font:13px/1.5 ui-monospace,Consolas,monospace}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:640px){.row{grid-template-columns:1fr}}
+table{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}td,th{padding:9px 6px;border-bottom:1px solid var(--line);text-align:left}
+th{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:500}
+code{font:13px ui-monospace,Consolas,monospace;color:var(--gold2)}
+.badge{display:inline-block;padding:3px 11px;border-radius:99px;font-size:12px;font-weight:600}
+.high,.okb{background:#10301b;color:var(--ok)}.medium{background:#352c14;color:var(--warn)}.none,.bad{background:#341a1a;color:var(--bad)}
+.bar{height:8px;background:rgba(255,255,255,.07);border-radius:4px;overflow:hidden;min-width:110px}.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--gold),var(--gold2))}
+.note{font-size:12px;color:var(--muted);margin-top:10px}.err{color:var(--bad);margin-top:12px}
+pre{white-space:pre-wrap;word-break:break-word;background:rgba(0,0,0,.4);border:1px solid var(--line);border-radius:8px;padding:14px;font:13px/1.55 ui-monospace,Consolas,monospace;max-height:320px;overflow:auto}
+.big{font-size:22px;margin:8px 0}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.chip{padding:5px 10px;border-radius:7px;font:12px ui-monospace,Consolas,monospace;border:1px solid var(--line);color:var(--muted)}
+.chip.match{background:#10301b;color:var(--ok);border-color:#1d5a33}.chip.differ{background:#341a1a;color:var(--bad);border-color:#5a2a2a}
+.tl{border-left:2px solid var(--line);margin:14px 0 0 8px;padding-left:18px}
+.tl div{position:relative;margin-bottom:14px}.tl div:before{content:"";position:absolute;left:-25px;top:6px;width:10px;height:10px;border-radius:50%;background:var(--gold)}
+.tl small{color:var(--muted);display:block}
+img.ph{max-width:240px;border-radius:6px;border:1px solid var(--line);margin-top:8px;display:block}
+.act{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+footer{color:var(--muted);font-size:12px;padding:30px 0 50px;border-top:1px solid var(--line);margin-top:30px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><div class="brand">Ghostprint</div>
+    <details class="adm"><summary>Admin ▾</summary><div>
+      <input id="base" placeholder="API URL (blank = this site)" aria-label="API URL">
+      <input id="key" type="password" placeholder="Admin key (not needed for the demo)" aria-label="Admin key"></div></details></div>
+
+  <header class="hero">
+    <div>
+      <h1>Find out which centre<br><em>leaked the paper.</em></h1>
+      <p class="lead">Each exam centre gets its own encrypted copy of the paper, with a different option order and a hidden code. If a copy leaks, as text or as a photo, Ghostprint shows which centre it came from.</p>
+      <div class="cta"><button class="btn" id="demoGo">Run the demo</button><a href="#app"><button class="btn ghost" type="button">Try your own paper</button></a></div>
+      <p class="note">The paper and centres in the demo are made up.</p>
+    </div>
+    <div class="mark" aria-hidden="true"><svg viewBox="0 0 200 200"><path d="M100 30c-38 0-66 28-66 66"/><path d="M100 48c-28 0-48 20-48 48v14"/><path d="M100 66c-18 0-30 12-30 30v28"/><path d="M100 84c-8 0-12 6-12 12v40"/><path d="M100 30c38 0 66 28 66 66v30"/><path d="M100 48c28 0 48 20 48 48v34"/><path d="M100 66c18 0 30 12 30 30v38"/><path d="M100 84c8 0 12 6 12 12v52"/><path d="M52 150c0 14 6 24 14 32"/><path d="M148 150c0 14-6 24-14 32"/></svg></div>
+  </header>
+
+  <div class="steps">
+    <div class="step"><b>1 · Issue</b><span>Each centre gets its own encrypted copy, with its own option order and hidden code.</span></div>
+    <div class="step"><b>2 · Lock</b><span>Copies open only at the exam start time. Keys are held in AWS KMS.</span></div>
+    <div class="step"><b>3 · Leak</b><span>A copy leaks as text, a retyped paper or a phone photo.</span></div>
+    <div class="step"><b>4 · Trace</b><span>The option order, hidden code and custody log point to one centre.</span></div>
+  </div>
+
+  <div id="app"></div>
+  <nav class="tabs"><button data-t="issue" class="on">Issue</button><button data-t="open">Open</button><button data-t="trace">Trace a leak</button><button data-t="ledger">Log</button></nav>
+
+  <section class="pane on" id="issue"><div class="card">
+    <h2>Issue a paper to exam centres</h2><p class="sub">Needs the admin key (Admin menu, top right). Use a dummy paper only.</p>
+    <div class="row"><div><label for="iTitle">Paper title</label><input id="iTitle" value="Ghostprint demo paper"></div>
+    <div><label for="iMin">Unlocks in (minutes)</label><input id="iMin" type="number" min="0" value="1"></div></div>
+    <label for="iCentres">Centres (comma separated)</label><input id="iCentres" value="PUNE-01, MUM-02, NAG-03, DEL-04, BLR-05">
+    <label for="iPaper">Master paper (questions as Q1. text, options as A) to D))</label><textarea id="iPaper"></textarea>
+    <div class="act"><button class="btn" id="iGo">Issue encrypted copies</button></div><div id="iOut"></div></div></section>
+
+  <section class="pane" id="open"><div class="card">
+    <h2>Open a centre’s copy</h2><p class="sub">A copy only opens after its unlock time. The access code is shown once, when the paper is issued.</p>
+    <div class="row"><div><label for="oPaper">Paper ID</label><input id="oPaper"></div><div><label for="oCentre">Centre ID</label><input id="oCentre"></div></div>
+    <label for="oCode">Access code</label><input id="oCode" autocomplete="off">
+    <div class="act"><button class="btn" id="oGo">Open copy</button></div><div id="oOut"></div></div></section>
+
+  <section class="pane" id="trace"><div class="card">
+    <h2>Trace a leaked paper</h2><p class="sub">Upload a photo of the leaked paper or paste its text. Ghostprint ranks which centre’s copy it matches.</p>
+    <label for="tPaper">Paper ID</label><input id="tPaper">
+    <label>Photo of the leaked paper</label><input type="file" id="tFile" accept="image/*"><div id="tPrev"></div>
+    <div class="note">Photos are read with Amazon Textract, so photo tracing only works on the AWS deployment.</div>
+    <label for="tText">Or paste the leaked text</label><textarea id="tText"></textarea>
+    <div class="act"><button class="btn" id="tGo">Trace the leak</button></div><div id="tOut"></div></div></section>
+
+  <section class="pane" id="ledger"><div class="card">
+    <h2>Custody log</h2><p class="sub">Every issue, open and trace is logged in a hash chain. Changing an old entry breaks the chain from that point on.</p>
+    <label for="vPaper">Paper ID</label><input id="vPaper">
+    <div class="act"><button class="btn" id="vGo">Verify the log</button></div><div id="vOut"></div></div></section>
+
+  <footer>Prototype on AWS (Lambda, API Gateway, DynamoDB, S3, KMS, Textract).</footer>
+</div>
+<script>
+const $ = (s) => document.querySelector(s);
+const SAMPLE = [
+'GHOSTPRINT DEMO EXAM - GENERAL SCIENCE (FICTIONAL PAPER, NOT FROM ANY REAL EXAM)','',
+'Q1. Which gas do plants absorb from the air for photosynthesis?','A) Oxygen','B) Carbon dioxide','C) Nitrogen','D) Hydrogen','',
+'Q2. What is the SI unit of electric current?','A) Volt','B) Ohm','C) Ampere','D) Watt','',
+'Q3. Which planet is known as the Red Planet?','A) Venus','B) Jupiter','C) Mars','D) Saturn','',
+'Q4. What is the chemical symbol for sodium?','A) So','B) Na','C) Sd','D) Nu','',
+'Q5. Which organ pumps blood around the human body?','A) Liver','B) Lungs','C) Kidney','D) Heart','',
+'Q6. What is the boiling point of pure water at sea level in degrees Celsius?','A) 90','B) 100','C) 110','D) 120','',
+'Q7. Which of these is a renewable source of energy?','A) Coal','B) Petrol','C) Solar power','D) Natural gas','',
+'Q8. Which of the following are mammals?','A) Whales','B) Bats','C) Humans','D) All of the above'].join('\n');
+$('#iPaper').value = SAMPLE;
+if (['localhost', '127.0.0.1'].includes(location.hostname)) $('#key').value = 'local-dev-key-123';
+$('#base').value = localStorage.getItem('gp_api') || '';
+$('#base').addEventListener('change', (e) => localStorage.setItem('gp_api', e.target.value.trim()));
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+async function call(method, path, body) {
+  const headers = { 'content-type': 'application/json', 'x-admin-key': $('#key').value };
+  try {
+    const r = await fetch($('#base').value.trim().replace(/\/$/, '') + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+    return { ok: r.ok, status: r.status, data: await r.json() };
+  } catch (e) { return { ok: false, status: 0, data: { error: 'Cannot reach the API. Is the server running?' } }; }
+}
+const fail = (r) => `<div class="err">${esc(r.data.error || 'Request failed')}${r.data.detail ? ': ' + esc(r.data.detail) : ''}</div>`;
+async function busy(btn, fn) { btn.disabled = true; try { await fn(); } finally { btn.disabled = false; } }
+function setTab(t) {
+  document.querySelectorAll('nav.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.t === t));
+  document.querySelectorAll('section.pane').forEach((s) => s.classList.toggle('on', s.id === t));
+}
+document.querySelectorAll('nav.tabs button').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.t)));
+const setPaper = (id) => ['#oPaper', '#tPaper', '#vPaper'].forEach((s) => ($(s).value = id));
+const goApp = () => $('#app').scrollIntoView({ behavior: 'smooth' });
+
+// ---- photos: a simulated "phone photo" of an opened copy, and uploads
+let photo = null;
+function showPhoto(blob, label) {
+  photo = blob;
+  $('#tPrev').innerHTML = `<img class="ph" src="${URL.createObjectURL(blob)}" alt="${esc(label)}"><div class="note">${esc(label)}</div>`;
+}
+function paperPhoto(text) {
+  const lines = []; 
+  text.replace(/[\u200B\u200C\u2060]/g, '').split('\n').forEach((l) => {
+    let cur = '';
+    l.split(' ').forEach((w) => { if ((cur + ' ' + w).length > 68) { lines.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w; });
+    lines.push(cur);
+  });
+  const W = 900, lh = 27, pad = 70, H = pad * 2 + lines.length * lh;
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+  x.fillStyle = '#3a3a3a'; x.fillRect(0, 0, W, H);
+  x.save(); x.translate(W / 2, H / 2); x.rotate(-0.012); x.translate(-W / 2, -H / 2);
+  const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#f6f1e4'); g.addColorStop(1, '#e8e1cf');
+  x.fillStyle = g; x.fillRect(24, 18, W - 48, H - 36);
+  x.fillStyle = '#1c1c1c'; x.font = '18px "Courier New", monospace';
+  lines.forEach((l, i) => x.fillText(l, pad, pad + 8 + i * lh));
+  x.restore();
+  for (let i = 0; i < 5000; i++) { x.fillStyle = `rgba(0,0,0,${Math.random() * .05})`; x.fillRect(Math.random() * W, Math.random() * H, 2, 2); }
+  const v = x.createRadialGradient(W / 2, H / 2, H / 3, W / 2, H / 2, H); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.35)');
+  x.fillStyle = v; x.fillRect(0, 0, W, H);
+  return new Promise((res) => c.toBlob(res, 'image/jpeg', .9));
+}
+function shrink(file) {
+  return new Promise((res, rej) => {
+    const img = new Image(); img.onload = () => {
+      const k = Math.min(1, 1800 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = img.width * k; c.height = img.height * k; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      c.toBlob(res, 'image/jpeg', .88);
+    }; img.onerror = rej; img.src = URL.createObjectURL(file);
+  });
+}
+const b64 = (blob) => new Promise((res) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.readAsDataURL(blob); });
+$('#tFile').onchange = async (e) => { if (e.target.files[0]) showPhoto(await shrink(e.target.files[0]), 'Uploaded photo'); };
+
+// ---- issue
+$('#iGo').onclick = (e) => busy(e.target, async () => {
+  const centres = $('#iCentres').value.split(',').map((c) => c.trim()).filter(Boolean);
+  const unlockAt = new Date(Date.now() + Number($('#iMin').value || 0) * 60000).toISOString();
+  const r = await call('POST', '/issue', { title: $('#iTitle').value, examName: 'Demo', unlockAt, centres, paperText: $('#iPaper').value });
+  if (!r.ok) { $('#iOut').innerHTML = fail(r); return; }
+  const d = r.data; setPaper(d.paperId);
+  $('#iOut').innerHTML = `<p class="big">Paper <code>${esc(d.paperId)}</code></p>
+    <div class="note">Storage: ${d.storeMode === 'local' ? 'LOCAL mode (files on this computer, not AWS)' : 'AWS (DynamoDB, S3, KMS)'} · unlocks ${esc(new Date(d.unlockAt).toLocaleString())}. Save the access codes now, they are not shown again.</div>
+    <table><tr><th>Centre</th><th>Access code</th><th>Copy hash</th><th></th></tr>${d.copies.map((c) =>
+      `<tr><td>${esc(c.centreId)}</td><td><code>${esc(c.accessCode)}</code></td><td><code>${esc(c.copyHash.slice(0, 12))}</code></td>
+      <td><button class="btn ghost" data-c="${esc(c.centreId)}" data-a="${esc(c.accessCode)}">Use</button></td></tr>`).join('')}</table>`;
+  $('#iOut').querySelectorAll('button[data-c]').forEach((b) => b.onclick = () => { $('#oCentre').value = b.dataset.c; $('#oCode').value = b.dataset.a; setTab('open'); });
+});
+
+// ---- open (time-lock)
+let timer;
+$('#oGo').onclick = (e) => busy(e.target, async () => {
+  clearInterval(timer);
+  const r = await call('POST', '/open', { paperId: $('#oPaper').value.trim(), centreId: $('#oCentre').value.trim(), accessCode: $('#oCode').value.trim() });
+  const out = $('#oOut');
+  if (r.status === 403) {
+    let left = r.data.secondsRemaining;
+    const draw = () => (out.innerHTML = `<p class="big">Sealed</p><div class="note">This copy opens at ${esc(new Date(r.data.unlockAt).toLocaleString())}. Time left: <b>${left}s</b>. The page retries on its own.</div>`);
+    draw();
+    timer = setInterval(() => { left--; if (left <= 0) { clearInterval(timer); $('#oGo').click(); } else draw(); }, 1000);
+    return;
+  }
+  if (!r.ok) { out.innerHTML = fail(r); return; }
+  out.innerHTML = `<p class="big">Opened by ${esc(r.data.centreId)}</p><pre>${esc(r.data.text.replace(/[\u200B\u200C\u2060]/g, ''))}</pre>
+    <div class="note">This copy has its own option order and a hidden centre code. Next, pretend it leaked:</div>
+    <div class="act"><button class="btn" id="asPhoto">Make a photo of this paper</button><button class="btn ghost" id="asLeak">Leak it as text</button></div>`;
+  $('#asLeak').onclick = () => { $('#tText').value = r.data.text; setTab('trace'); goApp(); };
+  $('#asPhoto').onclick = async () => { showPhoto(await paperPhoto(r.data.text), 'Generated photo of the opened copy (not a real photo)'); $('#tText').value = ''; setTab('trace'); goApp(); };
+});
+
+// ---- trace
+$('#tGo').onclick = (e) => busy(e.target, async () => {
+  const body = { paperId: $('#tPaper').value.trim() };
+  if (photo && !$('#tText').value.trim()) body.imageBase64 = await b64(photo); else body.text = $('#tText').value;
+  $('#tOut').innerHTML = '<div class="note">Tracing</div>';
+  const r = await call('POST', '/trace', body);
+  if (!r.ok) { $('#tOut').innerHTML = fail(r); return; }
+  const d = r.data, v = d.verdict;
+  $('#tOut').innerHTML = `<p class="big">${v.centreId ? 'Most likely source: <code>' + esc(v.centreId) + '</code>' : 'Inconclusive'} <span class="badge ${v.confidence}">${esc(v.confidence)} confidence</span></p>
+    <div class="note">Read from ${d.source === 'photo' ? 'a photo (Amazon Textract)' : 'the pasted text'}</div>
+    <ul>${v.reasons.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+    ${d.evidence.length ? `<label>Question by question</label><div class="chips">${d.evidence.map((x) =>
+      `<span class="chip ${x.status}" title="${x.seen ? 'option order seen: ' + x.seen : x.status}">Q${x.n} ${x.status === 'match' ? '✓' : x.status === 'differ' ? '✗' : '·'}</span>`).join('')}</div>` : ''}
+    <table><tr><th>Centre</th><th>Option-order match</th><th></th></tr>${d.ranking.map((x) =>
+      `<tr><td>${esc(x.centreId)}</td><td>${x.matched} / ${x.comparable}</td><td><div class="bar"><i style="width:${Math.round(x.score * 100)}%"></i></div></td></tr>`).join('')}</table>
+    ${d.custody.length ? `<label>Custody of that copy</label><div class="tl">${d.custody.map((c) => `<div>${esc(c.type.replace('_', ' '))}<small>${esc(new Date(c.ts).toLocaleString())}</small></div>`).join('')}</div>` : ''}
+    <p>Log: <span class="badge ${d.ledger.ok ? 'okb' : 'bad'}">${d.ledger.ok ? 'intact' : 'BROKEN at entry ' + d.ledger.brokenAt}</span></p>
+    ${d.readText ? `<label>What the system read from the photo</label><pre>${esc(d.readText)}</pre>` : ''}
+    <label>Incident report</label><pre>${esc(d.report)}</pre>
+    <div class="note">The report is generated from a template, not a language model.</div>`;
+});
+
+// ---- ledger
+$('#vGo').onclick = (e) => busy(e.target, async () => {
+  const r = await call('GET', '/verify?paperId=' + encodeURIComponent($('#vPaper').value.trim()));
+  if (!r.ok) { $('#vOut').innerHTML = fail(r); return; }
+  const d = r.data;
+  $('#vOut').innerHTML = `<p class="big"><span class="badge ${d.ok ? 'okb' : 'bad'}">${d.ok ? 'Chain intact' : 'TAMPERED at entry ' + d.brokenAt}</span> · ${d.length} entries</p>
+    <div class="tl">${d.entries.map((x) => `<div>${esc(x.type.replace('_', ' '))}${x.payload.centreId ? ' · <code>' + esc(x.payload.centreId) + '</code>' : ''}<small>${esc(new Date(x.ts).toLocaleString())} · hash <code>${esc(x.hash)}</code></small></div>`).join('')}</div>`;
+});
+
+// ---- one-click demo
+$('#demoGo').onclick = (e) => busy(e.target, async () => {
+  const r = await call('POST', '/issue', { demo: true });
+  if (!r.ok) { alert(r.data.error || 'Demo failed'); return; }
+  const c = r.data.copies.find((x) => x.centreId === 'NAG-03') || r.data.copies[0];
+  setPaper(r.data.paperId); $('#oCentre').value = c.centreId; $('#oCode').value = c.accessCode;
+  setTab('open'); goApp(); $('#oGo').click();
+});
+</script>
+</body>
+</html>

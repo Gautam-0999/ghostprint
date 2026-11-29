@@ -1,0 +1,202 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Ghostprint - centre-specific encrypted exam papers with leak traceback
+
+Parameters:
+  AdminKey:
+    Type: String
+    NoEcho: true
+    MinLength: 12
+    Description: Secret sent as the x-admin-key header to issue papers
+
+Globals:
+  Function:
+    Runtime: nodejs22.x
+    Architectures: [arm64]
+    Timeout: 28
+    MemorySize: 256
+    Environment:
+      Variables:
+        ADMIN_KEY: !Ref AdminKey
+        KEY_ID: !GetAtt GhostprintKey.Arn
+        BUCKET: !Ref PapersBucket
+        PAPERS_TABLE: !Ref PapersTable
+        COPIES_TABLE: !Ref CopiesTable
+        LEDGER_TABLE: !Ref LedgerTable
+
+Resources:
+  GhostprintKey:
+    Type: AWS::KMS::Key
+    Properties:
+      Description: Ghostprint envelope-encryption key
+      EnableKeyRotation: true
+      KeyPolicy:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: EnableAccountAccess
+            Effect: Allow
+            Principal:
+              AWS: !Sub 'arn:aws:iam::${AWS::AccountId}:root'
+            Action: 'kms:*'
+            Resource: '*'
+
+  GhostprintKeyAlias:
+    Type: AWS::KMS::Alias
+    Properties:
+      AliasName: !Sub 'alias/ghostprint-${AWS::StackName}'
+      TargetKeyId: !Ref GhostprintKey
+
+  PapersBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  PapersTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: paperId, AttributeType: S }
+      KeySchema:
+        - { AttributeName: paperId, KeyType: HASH }
+
+  CopiesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: paperId, AttributeType: S }
+        - { AttributeName: centreId, AttributeType: S }
+      KeySchema:
+        - { AttributeName: paperId, KeyType: HASH }
+        - { AttributeName: centreId, KeyType: RANGE }
+
+  LedgerTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: paperId, AttributeType: S }
+        - { AttributeName: seq, AttributeType: N }
+      KeySchema:
+        - { AttributeName: paperId, KeyType: HASH }
+        - { AttributeName: seq, KeyType: RANGE }
+
+  GhostprintApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 10
+        ThrottlingRateLimit: 5
+      CorsConfiguration:
+        AllowOrigins: ['*']
+        AllowMethods: [GET, POST, OPTIONS]
+        AllowHeaders: [content-type, x-admin-key]
+
+  IssueFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: issue/index.handler
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref PapersTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref CopiesTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref LedgerTable }
+        - S3WritePolicy: { BucketName: !Ref PapersBucket }
+        - Statement:
+            - Effect: Allow
+              Action: kms:GenerateDataKey
+              Resource: !GetAtt GhostprintKey.Arn
+      Events:
+        Issue:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GhostprintApi
+            Path: /issue
+            Method: POST
+
+  OpenFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: open/index.handler
+      Policies:
+        - DynamoDBReadPolicy: { TableName: !Ref CopiesTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref LedgerTable }
+        - S3ReadPolicy: { BucketName: !Ref PapersBucket }
+        - Statement:
+            - Effect: Allow
+              Action: kms:Decrypt
+              Resource: !GetAtt GhostprintKey.Arn
+      Events:
+        Open:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GhostprintApi
+            Path: /open
+            Method: POST
+
+  TraceFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: trace/index.handler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: textract:DetectDocumentText
+              Resource: '*'
+        - DynamoDBReadPolicy: { TableName: !Ref PapersTable }
+        - DynamoDBReadPolicy: { TableName: !Ref CopiesTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref LedgerTable }
+      Events:
+        Trace:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GhostprintApi
+            Path: /trace
+            Method: POST
+
+  VerifyFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: verify/index.handler
+      Policies:
+        - DynamoDBReadPolicy: { TableName: !Ref LedgerTable }
+      Events:
+        Verify:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GhostprintApi
+            Path: /verify
+            Method: GET
+
+  WebFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: web/index.handler
+      Events:
+        Root:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GhostprintApi
+            Path: /
+            Method: GET
+
+Outputs:
+  SiteUrl:
+    Value: !Sub 'https://${GhostprintApi}.execute-api.${AWS::Region}.amazonaws.com/'
+  ApiUrl:
+    Value: !Sub 'https://${GhostprintApi}.execute-api.${AWS::Region}.amazonaws.com'
+  BucketName:
+    Value: !Ref PapersBucket

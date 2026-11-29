@@ -1,0 +1,10 @@
+{
+  "name": "ghostprint",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Ghostprint - centre-specific encrypted exam papers with leak traceback",
+  "scripts": {
+    "test": "node tests/fingerprint.test.js && node tests/e2e-local.test.js && node tests/demo.test.js && node tests/ocr.test.js",
+    "local": "node local/server.js"
+  }
+}
